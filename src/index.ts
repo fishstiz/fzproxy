@@ -1,26 +1,28 @@
-import { fromHono } from "chanfana";
-import { Hono } from "hono";
-import { TaskCreate } from "./endpoints/taskCreate";
-import { TaskDelete } from "./endpoints/taskDelete";
-import { TaskFetch } from "./endpoints/taskFetch";
-import { TaskList } from "./endpoints/taskList";
+import { env } from 'cloudflare:workers'
+import { Hono } from 'hono'
+import { cors } from 'hono/cors'
+import { proxy } from 'hono/proxy'
 
-// Start a Hono app
-const app = new Hono<{ Bindings: Env }>();
+const app = new Hono<{ Bindings: Env }>()
 
-// Setup OpenAPI registry
-const openapi = fromHono(app, {
-	docs_url: "/",
-});
+app.use('*', cors({ origin: env.ORIGIN }))
 
-// Register OpenAPI endpoints
-openapi.get("/api/tasks", TaskList);
-openapi.post("/api/tasks", TaskCreate);
-openapi.get("/api/tasks/:taskSlug", TaskFetch);
-openapi.delete("/api/tasks/:taskSlug", TaskDelete);
+app.get('/', (c) => {
+  const url = c.req.query('url')
 
-// You may also register routes for non OpenAPI directly on Hono
-// app.get('/test', (c) => c.text('Hono!'))
+  if (!url) {
+    return c.json(
+      {
+        type: 'error/missing-required-query',
+        title: "Missing 'url' parameter",
+        status: 400,
+        detail: "Missing mandatory 'url' parameter from request"
+      },
+      400
+    )
+  }
 
-// Export the Hono app
-export default app;
+  return proxy(url, { raw: c.req.raw })
+})
+
+export default app
